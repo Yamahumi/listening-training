@@ -14,6 +14,8 @@
       --card: #fffdf8;
       --line: #e4ddd0;
       --accent: #2f5d50;
+      --accent-soft: #e3f0ea;
+      --accent-ink: #15392f;
       --shadow: 0 10px 28px rgba(40, 32, 18, 0.08);
     }
     * { box-sizing: border-box; }
@@ -24,7 +26,7 @@
       color: var(--ink);
       padding: calc(28px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom));
     }
-    main { max-width: 720px; margin: 0 auto; }
+    main { max-width: 760px; margin: 0 auto; }
     h1 { margin: 0 0 8px; font-size: 1.7rem; letter-spacing: 0.02em; }
     p.lead { margin: 0 0 24px; color: var(--muted); font-size: 0.95rem; }
     .grid {
@@ -74,81 +76,339 @@
       box-shadow: var(--shadow);
     }
     .player .now { margin: 0 0 10px; font-weight: 700; }
-    audio { width: 100%; }
-    .track[aria-current="true"] { border-color: var(--accent); }
+    audio { width: 100%; display: block; }
+    .track[aria-current="true"] { border-color: var(--accent); background: #f8fbf9; }
+
+    .transcript-card {
+      margin: 14px 0 0;
+      border-top: 1px solid var(--line);
+      padding-top: 12px;
+    }
+    .transcript-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .transcript-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .transcript-meta {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .transcript-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .follow-btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font: inherit;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .follow-btn[aria-pressed="true"] {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+    .transcript-body {
+      position: relative;
+      max-height: 48vh;
+      min-height: 200px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fcfaf4;
+      padding: 8px;
+    }
+    .transcript-status {
+      margin: 0;
+      padding: 16px 10px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .cue {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      width: 100%;
+      appearance: none;
+      border: 0;
+      border-left: 3px solid transparent;
+      background: transparent;
+      border-radius: 8px;
+      padding: 7px 10px;
+      margin: 2px 0;
+      text-align: left;
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 0.98rem;
+      line-height: 1.5;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .cue:hover {
+      background: rgba(47, 93, 80, 0.06);
+    }
+    .cue .ts {
+      flex: 0 0 auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.76rem;
+      color: var(--muted);
+      min-width: 44px;
+      user-select: none;
+    }
+    .cue .txt {
+      flex: 1 1 auto;
+      word-break: break-word;
+    }
+    .cue.active {
+      background: var(--accent-soft);
+      border-left-color: var(--accent);
+      color: var(--accent-ink);
+      font-weight: 600;
+    }
+    .cue.active .ts {
+      color: var(--accent);
+      font-weight: 700;
+    }
+
     @media (max-width: 420px) {
+      body { padding: calc(20px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom)); }
       .grid { grid-template-columns: 1fr; }
       .box { min-height: 108px; }
+      .cue { padding: 8px; font-size: 0.95rem; gap: 8px; }
+      .transcript-body { max-height: 44vh; }
     }
   </style>
 </head>
 <body>
   <main id="app"></main>
   <script>
+    window.TRANSCRIPTS = window.TRANSCRIPTS || {};
+
     const speakers = [
       {
         id: "tim-cook",
         name: "Tim Cook",
         tracks: [
-          { file: "audio/tim-cook/01.mp3", title: "01  2019 Stanford Commencement Address" },
-          { file: "audio/tim-cook/02.mp3", title: "02  Yahoo Finance, Stanford graduation remarks" },
-          { file: "audio/tim-cook/all.mp3", title: "統合  Tim Cook All Combined" }
+          { file: "audio/tim-cook/01.mp3", transcript: "transcripts/tim-cook-01.js", title: "01  2019 Stanford Commencement Address" },
+          { file: "audio/tim-cook/02.mp3", transcript: "transcripts/tim-cook-02.js", title: "02  Yahoo Finance, Stanford graduation remarks" },
+          { file: "audio/tim-cook/all.mp3", transcript: "transcripts/tim-cook-all.js", title: "統合  Tim Cook All Combined" }
         ]
       },
       {
         id: "sam-altman",
         name: "Sam Altman",
         tracks: [
-          { file: "audio/sam-altman/01.mp3", title: "01  Lex Fridman Podcast #367" },
-          { file: "audio/sam-altman/02.mp3", title: "02  Lex Fridman Podcast #419" },
-          { file: "audio/sam-altman/03.mp3", title: "03  Stanford GSB, View From The Top" },
-          { file: "audio/sam-altman/04.mp3", title: "04  a16z Show" },
-          { file: "audio/sam-altman/05.mp3", title: "05  Stanford eCorner" },
-          { file: "audio/sam-altman/06.mp3", title: "06  NYT DealBook Summit" },
-          { file: "audio/sam-altman/07.mp3", title: "07  Bill Gates conversation" },
-          { file: "audio/sam-altman/08.mp3", title: "08  Y Combinator" }
+          { file: "audio/sam-altman/01.mp3", transcript: "transcripts/sam-altman-01.js", title: "01  Lex Fridman Podcast #367" },
+          { file: "audio/sam-altman/02.mp3", transcript: "transcripts/sam-altman-02.js", title: "02  Lex Fridman Podcast #419" },
+          { file: "audio/sam-altman/03.mp3", transcript: "transcripts/sam-altman-03.js", title: "03  Stanford GSB, View From The Top" },
+          { file: "audio/sam-altman/04.mp3", transcript: "transcripts/sam-altman-04.js", title: "04  a16z Show" },
+          { file: "audio/sam-altman/05.mp3", transcript: "transcripts/sam-altman-05.js", title: "05  Stanford eCorner" },
+          { file: "audio/sam-altman/06.mp3", transcript: "transcripts/sam-altman-06.js", title: "06  NYT DealBook Summit" },
+          { file: "audio/sam-altman/07.mp3", transcript: "transcripts/sam-altman-07.js", title: "07  Bill Gates conversation" },
+          { file: "audio/sam-altman/08.mp3", transcript: "transcripts/sam-altman-08.js", title: "08  Y Combinator" }
         ]
       },
       {
         id: "bill-gates",
         name: "Bill Gates",
         tracks: [
-          { file: "audio/bill-gates/01.mp3", title: "01  Innovating to Zero, TED" },
-          { file: "audio/bill-gates/02.mp3", title: "02  The Next Outbreak, TED" },
-          { file: "audio/bill-gates/03.mp3", title: "03  The TED Interview" },
-          { file: "audio/bill-gates/04.mp3", title: "04  The Economist interview, AI risks" },
-          { file: "audio/bill-gates/all.mp3", title: "統合  Bill Gates All Combined" }
+          { file: "audio/bill-gates/01.mp3", transcript: "transcripts/bill-gates-01.js", title: "01  Innovating to Zero, TED" },
+          { file: "audio/bill-gates/02.mp3", transcript: "transcripts/bill-gates-02.js", title: "02  The Next Outbreak, TED" },
+          { file: "audio/bill-gates/03.mp3", transcript: "transcripts/bill-gates-03.js", title: "03  The TED Interview" },
+          { file: "audio/bill-gates/04.mp3", transcript: "transcripts/bill-gates-04.js", title: "04  The Economist interview, AI risks" },
+          { file: "audio/bill-gates/all.mp3", transcript: "transcripts/bill-gates-all.js", title: "統合  Bill Gates All Combined" }
         ]
       },
       {
         id: "jeff-bezos",
         name: "Jeff Bezos",
         tracks: [
-          { file: "audio/jeff-bezos/01.mp3", title: "01  Lex Fridman Podcast #405" },
-          { file: "audio/jeff-bezos/02.mp3", title: "02  The David Rubenstein Show" },
-          { file: "audio/jeff-bezos/03.mp3", title: "03  Business Insider interview" },
-          { file: "audio/jeff-bezos/all.mp3", title: "統合  Jeff Bezos All Combined" }
+          { file: "audio/jeff-bezos/01.mp3", transcript: "transcripts/jeff-bezos-01.js", title: "01  Lex Fridman Podcast #405" },
+          { file: "audio/jeff-bezos/02.mp3", transcript: "transcripts/jeff-bezos-02.js", title: "02  The David Rubenstein Show" },
+          { file: "audio/jeff-bezos/03.mp3", transcript: "transcripts/jeff-bezos-03.js", title: "03  Business Insider interview" },
+          { file: "audio/jeff-bezos/all.mp3", transcript: "transcripts/jeff-bezos-all.js", title: "統合  Jeff Bezos All Combined" }
         ]
       },
       {
         id: "ueda",
         name: "Ueda",
         tracks: [
-          { file: "audio/ueda/01.mp3", title: "01  IMF Governor Talks, 2024" },
-          { file: "audio/ueda/02.mp3", title: "02  Michel Camdessus Central Banking Lecture, 2026" }
+          { file: "audio/ueda/01.mp3", transcript: "transcripts/ueda-01.js", title: "01  IMF Governor Talks, 2024" },
+          { file: "audio/ueda/02.mp3", transcript: "transcripts/ueda-02.js", title: "02  Michel Camdessus Central Banking Lecture, 2026" }
         ]
       }
     ];
 
     const app = document.getElementById("app");
     let audio = null;
+    let currentCues = [];
+    let currentCueEls = [];
+    let activeIndex = -1;
+    let autoFollow = true;
+    let loadToken = 0;
+    let syncTimer = null;
+    const loadedScripts = new Map();
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      const mm = h > 0 ? String(m).padStart(2, "0") : String(m);
+      const rr = String(r).padStart(2, "0");
+      return h > 0 ? `${h}:${mm}:${rr}` : `${mm}:${rr}`;
+    }
+
+    function stopSyncTimer() {
+      if (syncTimer !== null) {
+        clearInterval(syncTimer);
+        syncTimer = null;
+      }
+    }
+
+    function startSyncTimer() {
+      stopSyncTimer();
+      syncTimer = setInterval(() => syncHighlight(false), 150);
+    }
 
     function stopAudio() {
+      loadToken++;
+      stopSyncTimer();
+      currentCues = [];
+      currentCueEls = [];
+      activeIndex = -1;
       if (!audio) return;
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
       audio = null;
+    }
+
+    function loadTranscriptScript(track) {
+      if (window.TRANSCRIPTS[track.file]) {
+        return Promise.resolve(window.TRANSCRIPTS[track.file]);
+      }
+      if (loadedScripts.has(track.transcript)) {
+        return loadedScripts.get(track.transcript);
+      }
+      const p = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = track.transcript;
+        script.async = true;
+        script.onload = () => resolve(window.TRANSCRIPTS[track.file] || null);
+        script.onerror = () => reject(new Error("Transcript load failed"));
+        document.head.appendChild(script);
+      });
+      loadedScripts.set(track.transcript, p);
+      return p;
+    }
+
+    function findCueIndex(cues, t) {
+      let lo = 0;
+      let hi = cues.length - 1;
+      let ans = -1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (cues[mid][0] <= t) {
+          ans = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      if (ans >= 0 && t <= cues[ans][1] + 0.35) {
+        return ans;
+      }
+      return -1;
+    }
+
+    function scrollCueIntoView(el, instant) {
+      const box = document.getElementById("transcript-body");
+      if (!box || !el) return;
+      const targetTop = el.offsetTop - box.clientHeight / 2 + el.clientHeight / 2;
+      box.scrollTo({
+        top: Math.max(0, targetTop),
+        behavior: instant ? "auto" : "smooth"
+      });
+    }
+
+    function syncHighlight(instantScroll) {
+      if (!audio || !currentCues.length) return;
+      const idx = findCueIndex(currentCues, audio.currentTime);
+      if (idx === activeIndex) return;
+      if (activeIndex >= 0 && currentCueEls[activeIndex]) {
+        currentCueEls[activeIndex].classList.remove("active");
+        currentCueEls[activeIndex].removeAttribute("aria-current");
+      }
+      activeIndex = idx;
+      if (idx >= 0 && currentCueEls[idx]) {
+        const el = currentCueEls[idx];
+        el.classList.add("active");
+        el.setAttribute("aria-current", "true");
+        if (autoFollow) {
+          scrollCueIntoView(el, instantScroll);
+        }
+      }
+    }
+
+    function renderTranscript(data) {
+      const body = document.getElementById("transcript-body");
+      const meta = document.getElementById("transcript-meta");
+      if (!body || !meta) return;
+      if (!data || !Array.isArray(data.cues) || !data.cues.length) {
+        meta.textContent = "";
+        body.innerHTML = '<p class="transcript-status">この音声のトランスクリプトはありません。</p>';
+        currentCues = [];
+        currentCueEls = [];
+        activeIndex = -1;
+        return;
+      }
+      meta.textContent = data.source || "";
+      currentCues = data.cues;
+      activeIndex = -1;
+      const frag = document.createDocumentFragment();
+      const els = new Array(currentCues.length);
+      for (let i = 0; i < currentCues.length; i++) {
+        const cue = currentCues[i];
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "cue";
+        btn.dataset.index = String(i);
+
+        const ts = document.createElement("span");
+        ts.className = "ts";
+        ts.textContent = formatTime(cue[0]);
+
+        const txt = document.createElement("span");
+        txt.className = "txt";
+        txt.textContent = cue[2];
+
+        btn.appendChild(ts);
+        btn.appendChild(txt);
+        frag.appendChild(btn);
+        els[i] = btn;
+      }
+      currentCueEls = els;
+      body.innerHTML = "";
+      body.appendChild(frag);
+      body.scrollTop = 0;
+      syncHighlight(true);
     }
 
     function home() {
@@ -178,6 +438,20 @@
         <div class="player" id="player" hidden>
           <p class="now" id="now"></p>
           <audio id="audio" controls preload="metadata"></audio>
+          <div class="transcript-card" id="transcript-card">
+            <div class="transcript-head">
+              <div>
+                <div class="transcript-title">トランスクリプト</div>
+                <div class="transcript-meta" id="transcript-meta"></div>
+              </div>
+              <div class="transcript-controls">
+                <button class="follow-btn" type="button" id="follow-btn" aria-pressed="true">自動スクロール: ON</button>
+              </div>
+            </div>
+            <div class="transcript-body" id="transcript-body" role="region" aria-label="トランスクリプト">
+              <p class="transcript-status">読み込み中...</p>
+            </div>
+          </div>
         </div>
         <div class="tracks">
           ${speaker.tracks.map((t, i) => `
@@ -185,7 +459,40 @@
               <span class="name">${t.title}</span>
             </button>`).join("")}
         </div>`;
+
       document.getElementById("back").addEventListener("click", home);
+
+      const followBtn = document.getElementById("follow-btn");
+      autoFollow = true;
+      followBtn.addEventListener("click", () => {
+        autoFollow = !autoFollow;
+        followBtn.setAttribute("aria-pressed", String(autoFollow));
+        followBtn.textContent = autoFollow ? "自動スクロール: ON" : "自動スクロール: OFF";
+        if (autoFollow && activeIndex >= 0 && currentCueEls[activeIndex]) {
+          scrollCueIntoView(currentCueEls[activeIndex], false);
+        }
+      });
+
+      const body = document.getElementById("transcript-body");
+      body.addEventListener("click", (e) => {
+        const cueBtn = e.target.closest(".cue");
+        if (!cueBtn || !audio) return;
+        const idx = Number(cueBtn.dataset.index);
+        if (Number.isNaN(idx) || !currentCues[idx]) return;
+        audio.currentTime = currentCues[idx][0];
+        syncHighlight(true);
+        const start = audio.play();
+        if (start && start.catch) start.catch(() => {});
+      });
+
+      audio = document.getElementById("audio");
+      audio.addEventListener("timeupdate", () => syncHighlight(false));
+      audio.addEventListener("seeked", () => syncHighlight(true));
+      audio.addEventListener("seeking", () => syncHighlight(true));
+      audio.addEventListener("play", startSyncTimer);
+      audio.addEventListener("pause", stopSyncTimer);
+      audio.addEventListener("ended", stopSyncTimer);
+
       app.querySelectorAll("[data-track]").forEach(btn => {
         btn.addEventListener("click", () => playTrack(speaker, Number(btn.dataset.track), btn));
       });
@@ -193,16 +500,34 @@
 
     function playTrack(speaker, index, btn) {
       const track = speaker.tracks[index];
+      const token = ++loadToken;
+      stopSyncTimer();
+      currentCues = [];
+      currentCueEls = [];
+      activeIndex = -1;
+
       app.querySelectorAll(".track").forEach(el => el.removeAttribute("aria-current"));
       btn.setAttribute("aria-current", "true");
       const player = document.getElementById("player");
       const now = document.getElementById("now");
-      audio = document.getElementById("audio");
+      const body = document.getElementById("transcript-body");
+      const meta = document.getElementById("transcript-meta");
       player.hidden = false;
       now.textContent = track.title;
+      meta.textContent = "";
+      body.innerHTML = '<p class="transcript-status">トランスクリプトを読み込み中...</p>';
+
       audio.src = track.file;
       const start = audio.play();
       if (start && start.catch) start.catch(() => {});
+
+      loadTranscriptScript(track).then(data => {
+        if (token !== loadToken) return;
+        renderTranscript(data);
+      }).catch(() => {
+        if (token !== loadToken) return;
+        body.innerHTML = '<p class="transcript-status">トランスクリプトの読み込みに失敗しました。</p>';
+      });
     }
 
     home();
