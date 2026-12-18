@@ -13,6 +13,7 @@
       --muted: #5c6773;
       --card: #fffdf8;
       --line: #e4ddd0;
+      --accent: #2f5d50;
       --shadow: 0 10px 28px rgba(40, 32, 18, 0.08);
     }
     * { box-sizing: border-box; }
@@ -24,47 +25,57 @@
       padding: calc(28px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom));
     }
     main { max-width: 720px; margin: 0 auto; }
-    h1 {
-      margin: 0 0 8px;
-      font-size: 1.7rem;
-      letter-spacing: 0.02em;
-    }
-    p.lead {
-      margin: 0 0 24px;
-      color: var(--muted);
-      font-size: 0.95rem;
-    }
+    h1 { margin: 0 0 8px; font-size: 1.7rem; letter-spacing: 0.02em; }
+    p.lead { margin: 0 0 24px; color: var(--muted); font-size: 0.95rem; }
     .grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 14px;
     }
-    .box {
+    .box, .track {
       appearance: none;
       border: 1px solid var(--line);
       background: var(--card);
       border-radius: 18px;
-      min-height: 132px;
       padding: 20px 16px;
       box-shadow: var(--shadow);
       text-align: left;
       color: inherit;
       font: inherit;
+      cursor: pointer;
+      width: 100%;
+    }
+    .box {
+      min-height: 132px;
       display: flex;
       flex-direction: column;
       justify-content: flex-end;
-      cursor: default;
     }
-    .box .name {
-      font-size: 1.25rem;
+    .box .name, .track .name { font-size: 1.25rem; font-weight: 700; line-height: 1.3; }
+    .track .name { font-size: 1.02rem; }
+    .hint { margin-top: 6px; color: var(--muted); font-size: 0.82rem; display: block; }
+    .tracks { display: flex; flex-direction: column; gap: 10px; }
+    .back {
+      appearance: none;
+      border: 0;
+      background: none;
+      color: var(--accent);
+      font: inherit;
       font-weight: 700;
-      line-height: 1.3;
+      padding: 0 0 14px;
+      cursor: pointer;
     }
-    .box .hint {
-      margin-top: 6px;
-      color: var(--muted);
-      font-size: 0.82rem;
+    .player {
+      margin: 0 0 16px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: var(--shadow);
     }
+    .player .now { margin: 0 0 10px; font-weight: 700; }
+    audio { width: 100%; }
+    .track[aria-current="true"] { border-color: var(--accent); }
     @media (max-width: 420px) {
       .grid { grid-template-columns: 1fr; }
       .box { min-height: 108px; }
@@ -72,15 +83,121 @@
   </style>
 </head>
 <body>
-  <main>
-    <h1>リスニング訓練</h1>
-    <p class="lead">聞きたい人を選ぶ画面です。</p>
-    <div class="grid">
-      <button class="box" type="button"><span class="name">Tim Cook</span><span class="hint">音声</span></button>
-      <button class="box" type="button"><span class="name">Sam Altman</span><span class="hint">音声</span></button>
-      <button class="box" type="button"><span class="name">Bill Gates</span><span class="hint">音声</span></button>
-      <button class="box" type="button"><span class="name">Jeff Bezos</span><span class="hint">音声</span></button>
-    </div>
-  </main>
+  <main id="app"></main>
+  <script>
+    const speakers = [
+      {
+        id: "tim-cook",
+        name: "Tim Cook",
+        tracks: [
+          { file: "audio/tim-cook/01.mp3", title: "01  2019 Stanford Commencement Address" },
+          { file: "audio/tim-cook/02.mp3", title: "02  Yahoo Finance, Stanford graduation remarks" },
+          { file: "audio/tim-cook/all.mp3", title: "統合  Tim Cook All Combined" }
+        ]
+      },
+      {
+        id: "sam-altman",
+        name: "Sam Altman",
+        tracks: [
+          { file: "audio/sam-altman/01.mp3", title: "01  Lex Fridman Podcast #367" },
+          { file: "audio/sam-altman/02.mp3", title: "02  Lex Fridman Podcast #419" },
+          { file: "audio/sam-altman/03.mp3", title: "03  Stanford GSB, View From The Top" },
+          { file: "audio/sam-altman/04.mp3", title: "04  a16z Show" },
+          { file: "audio/sam-altman/05.mp3", title: "05  Stanford eCorner" },
+          { file: "audio/sam-altman/06.mp3", title: "06  NYT DealBook Summit" },
+          { file: "audio/sam-altman/07.mp3", title: "07  Bill Gates conversation" },
+          { file: "audio/sam-altman/08.mp3", title: "08  Y Combinator" }
+        ]
+      },
+      {
+        id: "bill-gates",
+        name: "Bill Gates",
+        tracks: [
+          { file: "audio/bill-gates/01.mp3", title: "01  Innovating to Zero, TED" },
+          { file: "audio/bill-gates/02.mp3", title: "02  The Next Outbreak, TED" },
+          { file: "audio/bill-gates/03.mp3", title: "03  The TED Interview" },
+          { file: "audio/bill-gates/04.mp3", title: "04  The Economist interview, AI risks" },
+          { file: "audio/bill-gates/all.mp3", title: "統合  Bill Gates All Combined" }
+        ]
+      },
+      {
+        id: "jeff-bezos",
+        name: "Jeff Bezos",
+        tracks: [
+          { file: "audio/jeff-bezos/01.mp3", title: "01  Lex Fridman Podcast #405" },
+          { file: "audio/jeff-bezos/02.mp3", title: "02  The David Rubenstein Show" },
+          { file: "audio/jeff-bezos/03.mp3", title: "03  Business Insider interview" },
+          { file: "audio/jeff-bezos/all.mp3", title: "統合  Jeff Bezos All Combined" }
+        ]
+      }
+    ];
+
+    const app = document.getElementById("app");
+    let audio = null;
+
+    function stopAudio() {
+      if (!audio) return;
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      audio = null;
+    }
+
+    function home() {
+      stopAudio();
+      app.innerHTML = `
+        <h1>リスニング訓練</h1>
+        <p class="lead">聞きたい人を選んでください。</p>
+        <div class="grid">
+          ${speakers.map(s => `
+            <button class="box" type="button" data-speaker="${s.id}">
+              <span class="name">${s.name}</span>
+              <span class="hint">${s.tracks.length}本の音声</span>
+            </button>`).join("")}
+        </div>`;
+      app.querySelectorAll("[data-speaker]").forEach(btn => {
+        btn.addEventListener("click", () => openSpeaker(btn.dataset.speaker));
+      });
+    }
+
+    function openSpeaker(id) {
+      stopAudio();
+      const speaker = speakers.find(s => s.id === id);
+      app.innerHTML = `
+        <button class="back" type="button" id="back">戻る</button>
+        <h1>${speaker.name}</h1>
+        <p class="lead">再生する音声を選んでください。</p>
+        <div class="player" id="player" hidden>
+          <p class="now" id="now"></p>
+          <audio id="audio" controls preload="metadata"></audio>
+        </div>
+        <div class="tracks">
+          ${speaker.tracks.map((t, i) => `
+            <button class="track" type="button" data-track="${i}">
+              <span class="name">${t.title}</span>
+            </button>`).join("")}
+        </div>`;
+      document.getElementById("back").addEventListener("click", home);
+      app.querySelectorAll("[data-track]").forEach(btn => {
+        btn.addEventListener("click", () => playTrack(speaker, Number(btn.dataset.track), btn));
+      });
+    }
+
+    function playTrack(speaker, index, btn) {
+      const track = speaker.tracks[index];
+      app.querySelectorAll(".track").forEach(el => el.removeAttribute("aria-current"));
+      btn.setAttribute("aria-current", "true");
+      const player = document.getElementById("player");
+      const now = document.getElementById("now");
+      audio = document.getElementById("audio");
+      player.hidden = false;
+      now.textContent = track.title;
+      audio.src = track.file;
+      const start = audio.play();
+      if (start && start.catch) start.catch(() => {});
+    }
+
+    home();
+  </script>
 </body>
 </html>
