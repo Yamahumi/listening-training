@@ -27,6 +27,7 @@
       padding: calc(28px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom));
     }
     main { max-width: 760px; margin: 0 auto; }
+    main.speaker-view { max-width: 1120px; }
     h1 { margin: 0 0 8px; font-size: 1.7rem; letter-spacing: 0.02em; }
     p.lead { margin: 0 0 24px; color: var(--muted); font-size: 0.95rem; }
     .grid {
@@ -148,10 +149,26 @@
       background: var(--accent-soft);
       color: var(--accent-ink);
     }
+    .transcript-panes {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 10px;
+    }
+    .transcript-pane {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .pane-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin: 0 0 6px 2px;
+    }
     .transcript-body {
       position: relative;
-      max-height: 48vh;
-      min-height: 200px;
+      height: 48vh;
+      min-height: 220px;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       border: 1px solid var(--line);
@@ -180,10 +197,15 @@
       text-align: left;
       color: var(--ink);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      font-size: 0.98rem;
+      font-size: 0.96rem;
       line-height: 1.5;
       cursor: pointer;
       transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .transcript-pane-ja .cue {
+      font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+      font-size: 0.93rem;
+      line-height: 1.6;
     }
     .cue:hover {
       background: rgba(47, 93, 80, 0.06);
@@ -191,13 +213,14 @@
     .cue .ts {
       flex: 0 0 auto;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       color: var(--muted);
-      min-width: 44px;
+      min-width: 42px;
       user-select: none;
     }
     .cue .txt {
       flex: 1 1 auto;
+      min-width: 0;
       word-break: break-word;
     }
     .cue.active {
@@ -211,13 +234,28 @@
       font-weight: 700;
     }
 
+    @media (max-width: 640px) {
+      body { padding: calc(20px + env(safe-area-inset-top)) 12px calc(28px + env(safe-area-inset-bottom)); }
+      .player { padding: 12px; }
+      .transcript-panes { gap: 6px; }
+      .transcript-body { height: 46vh; padding: 6px; }
+      .cue {
+        flex-direction: column;
+        gap: 2px;
+        padding: 6px 7px;
+        font-size: 0.84rem;
+        line-height: 1.45;
+      }
+      .transcript-pane-ja .cue {
+        font-size: 0.82rem;
+        line-height: 1.5;
+      }
+      .cue .ts { font-size: 0.68rem; min-width: 0; }
+    }
     @media (max-width: 420px) {
-      body { padding: calc(20px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom)); }
       .grid { grid-template-columns: 1fr; }
       .box { min-height: 108px; }
       .cumul .cumul-value { font-size: 1rem; }
-      .cue { padding: 8px; font-size: 0.95rem; gap: 8px; }
-      .transcript-body { max-height: 44vh; }
     }
   </style>
 </head>
@@ -225,67 +263,68 @@
   <main id="app"></main>
   <script>
     window.TRANSCRIPTS = window.TRANSCRIPTS || {};
+    window.TRANSCRIPTS_JA = window.TRANSCRIPTS_JA || {};
 
     const speakers = [
       {
         id: "tim-cook",
         name: "Tim Cook",
         tracks: [
-          { file: "audio/tim-cook/01.mp3", transcript: "transcripts/tim-cook-01.js", title: "01  2019 Stanford Commencement Address" },
-          { file: "audio/tim-cook/02.mp3", transcript: "transcripts/tim-cook-02.js", title: "02  Yahoo Finance, Stanford graduation remarks" },
-          { file: "audio/tim-cook/all.mp3", transcript: "transcripts/tim-cook-all.js", title: "統合  Tim Cook All Combined" }
+          { file: "audio/tim-cook/01.mp3", transcript: "transcripts/tim-cook-01.js", transcriptJa: "transcripts-ja/tim-cook-01.js", title: "01  2019 Stanford Commencement Address" },
+          { file: "audio/tim-cook/02.mp3", transcript: "transcripts/tim-cook-02.js", transcriptJa: "transcripts-ja/tim-cook-02.js", title: "02  Yahoo Finance, Stanford graduation remarks" },
+          { file: "audio/tim-cook/all.mp3", transcript: "transcripts/tim-cook-all.js", transcriptJa: "transcripts-ja/tim-cook-all.js", title: "統合  Tim Cook All Combined" }
         ]
       },
       {
         id: "sam-altman",
         name: "Sam Altman",
         tracks: [
-          { file: "audio/sam-altman/01.mp3", transcript: "transcripts/sam-altman-01.js", title: "01  Lex Fridman Podcast #367" },
-          { file: "audio/sam-altman/02.mp3", transcript: "transcripts/sam-altman-02.js", title: "02  Lex Fridman Podcast #419" },
-          { file: "audio/sam-altman/03.mp3", transcript: "transcripts/sam-altman-03.js", title: "03  Stanford GSB, View From The Top" },
-          { file: "audio/sam-altman/04.mp3", transcript: "transcripts/sam-altman-04.js", title: "04  a16z Show" },
-          { file: "audio/sam-altman/05.mp3", transcript: "transcripts/sam-altman-05.js", title: "05  Stanford eCorner" },
-          { file: "audio/sam-altman/06.mp3", transcript: "transcripts/sam-altman-06.js", title: "06  NYT DealBook Summit" },
-          { file: "audio/sam-altman/07.mp3", transcript: "transcripts/sam-altman-07.js", title: "07  Bill Gates conversation" },
-          { file: "audio/sam-altman/08.mp3", transcript: "transcripts/sam-altman-08.js", title: "08  Y Combinator" }
+          { file: "audio/sam-altman/01.mp3", transcript: "transcripts/sam-altman-01.js", transcriptJa: "transcripts-ja/sam-altman-01.js", title: "01  Lex Fridman Podcast #367" },
+          { file: "audio/sam-altman/02.mp3", transcript: "transcripts/sam-altman-02.js", transcriptJa: "transcripts-ja/sam-altman-02.js", title: "02  Lex Fridman Podcast #419" },
+          { file: "audio/sam-altman/03.mp3", transcript: "transcripts/sam-altman-03.js", transcriptJa: "transcripts-ja/sam-altman-03.js", title: "03  Stanford GSB, View From The Top" },
+          { file: "audio/sam-altman/04.mp3", transcript: "transcripts/sam-altman-04.js", transcriptJa: "transcripts-ja/sam-altman-04.js", title: "04  a16z Show" },
+          { file: "audio/sam-altman/05.mp3", transcript: "transcripts/sam-altman-05.js", transcriptJa: "transcripts-ja/sam-altman-05.js", title: "05  Stanford eCorner" },
+          { file: "audio/sam-altman/06.mp3", transcript: "transcripts/sam-altman-06.js", transcriptJa: "transcripts-ja/sam-altman-06.js", title: "06  NYT DealBook Summit" },
+          { file: "audio/sam-altman/07.mp3", transcript: "transcripts/sam-altman-07.js", transcriptJa: "transcripts-ja/sam-altman-07.js", title: "07  Bill Gates conversation" },
+          { file: "audio/sam-altman/08.mp3", transcript: "transcripts/sam-altman-08.js", transcriptJa: "transcripts-ja/sam-altman-08.js", title: "08  Y Combinator" }
         ]
       },
       {
         id: "bill-gates",
         name: "Bill Gates",
         tracks: [
-          { file: "audio/bill-gates/01.mp3", transcript: "transcripts/bill-gates-01.js", title: "01  Innovating to Zero, TED" },
-          { file: "audio/bill-gates/02.mp3", transcript: "transcripts/bill-gates-02.js", title: "02  The Next Outbreak, TED" },
-          { file: "audio/bill-gates/03.mp3", transcript: "transcripts/bill-gates-03.js", title: "03  The TED Interview" },
-          { file: "audio/bill-gates/04.mp3", transcript: "transcripts/bill-gates-04.js", title: "04  The Economist interview, AI risks" },
-          { file: "audio/bill-gates/all.mp3", transcript: "transcripts/bill-gates-all.js", title: "統合  Bill Gates All Combined" }
+          { file: "audio/bill-gates/01.mp3", transcript: "transcripts/bill-gates-01.js", transcriptJa: "transcripts-ja/bill-gates-01.js", title: "01  Innovating to Zero, TED" },
+          { file: "audio/bill-gates/02.mp3", transcript: "transcripts/bill-gates-02.js", transcriptJa: "transcripts-ja/bill-gates-02.js", title: "02  The Next Outbreak, TED" },
+          { file: "audio/bill-gates/03.mp3", transcript: "transcripts/bill-gates-03.js", transcriptJa: "transcripts-ja/bill-gates-03.js", title: "03  The TED Interview" },
+          { file: "audio/bill-gates/04.mp3", transcript: "transcripts/bill-gates-04.js", transcriptJa: "transcripts-ja/bill-gates-04.js", title: "04  The Economist interview, AI risks" },
+          { file: "audio/bill-gates/all.mp3", transcript: "transcripts/bill-gates-all.js", transcriptJa: "transcripts-ja/bill-gates-all.js", title: "統合  Bill Gates All Combined" }
         ]
       },
       {
         id: "jeff-bezos",
         name: "Jeff Bezos",
         tracks: [
-          { file: "audio/jeff-bezos/01.mp3", transcript: "transcripts/jeff-bezos-01.js", title: "01  Lex Fridman Podcast #405" },
-          { file: "audio/jeff-bezos/02.mp3", transcript: "transcripts/jeff-bezos-02.js", title: "02  The David Rubenstein Show" },
-          { file: "audio/jeff-bezos/03.mp3", transcript: "transcripts/jeff-bezos-03.js", title: "03  Business Insider interview" },
-          { file: "audio/jeff-bezos/all.mp3", transcript: "transcripts/jeff-bezos-all.js", title: "統合  Jeff Bezos All Combined" }
+          { file: "audio/jeff-bezos/01.mp3", transcript: "transcripts/jeff-bezos-01.js", transcriptJa: "transcripts-ja/jeff-bezos-01.js", title: "01  Lex Fridman Podcast #405" },
+          { file: "audio/jeff-bezos/02.mp3", transcript: "transcripts/jeff-bezos-02.js", transcriptJa: "transcripts-ja/jeff-bezos-02.js", title: "02  The David Rubenstein Show" },
+          { file: "audio/jeff-bezos/03.mp3", transcript: "transcripts/jeff-bezos-03.js", transcriptJa: "transcripts-ja/jeff-bezos-03.js", title: "03  Business Insider interview" },
+          { file: "audio/jeff-bezos/all.mp3", transcript: "transcripts/jeff-bezos-all.js", transcriptJa: "transcripts-ja/jeff-bezos-all.js", title: "統合  Jeff Bezos All Combined" }
         ]
       },
       {
         id: "ueda",
         name: "Ueda",
         tracks: [
-          { file: "audio/ueda/01.mp3", transcript: "transcripts/ueda-01.js", title: "01  IMF Governor Talks, 2024" },
-          { file: "audio/ueda/02.mp3", transcript: "transcripts/ueda-02.js", title: "02  Michel Camdessus Central Banking Lecture, 2026" }
+          { file: "audio/ueda/01.mp3", transcript: "transcripts/ueda-01.js", transcriptJa: "transcripts-ja/ueda-01.js", title: "01  IMF Governor Talks, 2024" },
+          { file: "audio/ueda/02.mp3", transcript: "transcripts/ueda-02.js", transcriptJa: "transcripts-ja/ueda-02.js", title: "02  Michel Camdessus Central Banking Lecture, 2026" }
         ]
       },
       {
         id: "nadella",
         name: "Satya Nadella",
         tracks: [
-          { file: "audio/nadella/01.mp3", transcript: "transcripts/nadella-01.js", title: "01  Microsoft Ignite 2024 Full Keynote" },
-          { file: "audio/nadella/02.mp3", transcript: "transcripts/nadella-02.js", title: "02  Leading through the AI Revolution" },
-          { file: "audio/nadella/03.mp3", transcript: "transcripts/nadella-03.js", title: "03  Microsoft’s AGI plan & quantum breakthrough (Dwarkesh Patel)" }
+          { file: "audio/nadella/01.mp3", transcript: "transcripts/nadella-01.js", transcriptJa: "transcripts-ja/nadella-01.js", title: "01  Microsoft Ignite 2024 Full Keynote" },
+          { file: "audio/nadella/02.mp3", transcript: "transcripts/nadella-02.js", transcriptJa: "transcripts-ja/nadella-02.js", title: "02  Leading through the AI Revolution" },
+          { file: "audio/nadella/03.mp3", transcript: "transcripts/nadella-03.js", transcriptJa: "transcripts-ja/nadella-03.js", title: "03  Microsoft’s AGI plan & quantum breakthrough (Dwarkesh Patel)" }
         ]
       }
     ];
@@ -295,6 +334,9 @@
     let currentCues = [];
     let currentCueEls = [];
     let activeIndex = -1;
+    let currentCuesJa = [];
+    let currentCueElsJa = [];
+    let activeIndexJa = -1;
     let autoFollow = true;
     let loadToken = 0;
     let syncTimer = null;
@@ -366,7 +408,6 @@
       if ((audio.paused || audio.ended) && !allowStopped) return;
       if (!(delta > 0)) return;
       const rate = audio.playbackRate || 1;
-      // Normal playback advances by about wall time x playbackRate; a larger jump is a seek.
       const maxStep = Math.max(1.0, wallDelta * rate * 1.5 + 0.5);
       if (delta > maxStep) return;
       addListenTime(listenSpeakerId, delta);
@@ -417,6 +458,9 @@
       currentCues = [];
       currentCueEls = [];
       activeIndex = -1;
+      currentCuesJa = [];
+      currentCueElsJa = [];
+      activeIndexJa = -1;
       if (!audio) return;
       audio.pause();
       audio.removeAttribute("src");
@@ -424,23 +468,28 @@
       audio = null;
     }
 
-    function loadTranscriptScript(track) {
-      if (window.TRANSCRIPTS[track.file]) {
-        return Promise.resolve(window.TRANSCRIPTS[track.file]);
-      }
-      if (loadedScripts.has(track.transcript)) {
-        return loadedScripts.get(track.transcript);
-      }
+    function loadScript(src, getter) {
+      const existing = getter();
+      if (existing) return Promise.resolve(existing);
+      if (loadedScripts.has(src)) return loadedScripts.get(src);
       const p = new Promise((resolve, reject) => {
         const script = document.createElement("script");
-        script.src = track.transcript;
+        script.src = src;
         script.async = true;
-        script.onload = () => resolve(window.TRANSCRIPTS[track.file] || null);
-        script.onerror = () => reject(new Error("Transcript load failed"));
+        script.onload = () => resolve(getter() || null);
+        script.onerror = () => reject(new Error("Transcript load failed: " + src));
         document.head.appendChild(script);
       });
-      loadedScripts.set(track.transcript, p);
+      loadedScripts.set(src, p);
       return p;
+    }
+
+    function loadTranscriptScript(track) {
+      return loadScript(track.transcript, () => window.TRANSCRIPTS[track.file]);
+    }
+
+    function loadTranscriptJaScript(track) {
+      return loadScript(track.transcriptJa, () => window.TRANSCRIPTS_JA[track.file]);
     }
 
     function findCueIndex(cues, t) {
@@ -449,67 +498,61 @@
       let ans = -1;
       while (lo <= hi) {
         const mid = (lo + hi) >> 1;
-        if (cues[mid][0] <= t) {
+        if (cues[mid][0] <= t + 0.05) {
           ans = mid;
           lo = mid + 1;
         } else {
           hi = mid - 1;
         }
       }
-      if (ans >= 0 && t <= cues[ans][1] + 0.35) {
-        return ans;
+      if (ans >= 0 && t > cues[ans][1] + 2.0) {
+        if (ans + 1 < cues.length && t < cues[ans + 1][0]) {
+          return -1;
+        }
       }
-      return -1;
+      return ans;
     }
 
-    function scrollCueIntoView(el, instant) {
-      const box = document.getElementById("transcript-body");
-      if (!box || !el) return;
-      const targetTop = el.offsetTop - box.clientHeight / 2 + el.clientHeight / 2;
-      box.scrollTo({
+    function scrollCueIntoView(body, el, instant) {
+      if (!body || !el) return;
+      const targetTop = el.offsetTop - (body.clientHeight / 2) + (el.offsetHeight / 2);
+      body.scrollTo({
         top: Math.max(0, targetTop),
         behavior: instant ? "auto" : "smooth"
       });
     }
 
-    function syncHighlight(instantScroll) {
-      if (!audio || !currentCues.length) return;
-      const idx = findCueIndex(currentCues, audio.currentTime);
-      if (idx === activeIndex) return;
-      if (activeIndex >= 0 && currentCueEls[activeIndex]) {
-        currentCueEls[activeIndex].classList.remove("active");
-        currentCueEls[activeIndex].removeAttribute("aria-current");
+    function updatePaneHighlight(bodyId, cues, els, prevIdx, t, instantScroll) {
+      if (!cues.length) return -1;
+      const idx = findCueIndex(cues, t);
+      if (idx === prevIdx) return prevIdx;
+      if (prevIdx >= 0 && els[prevIdx]) {
+        els[prevIdx].classList.remove("active");
+        els[prevIdx].removeAttribute("aria-current");
       }
-      activeIndex = idx;
-      if (idx >= 0 && currentCueEls[idx]) {
-        const el = currentCueEls[idx];
+      if (idx >= 0 && els[idx]) {
+        const el = els[idx];
         el.classList.add("active");
         el.setAttribute("aria-current", "true");
         if (autoFollow) {
-          scrollCueIntoView(el, instantScroll);
+          scrollCueIntoView(document.getElementById(bodyId), el, instantScroll);
         }
       }
+      return idx;
     }
 
-    function renderTranscript(data) {
-      const body = document.getElementById("transcript-body");
-      const meta = document.getElementById("transcript-meta");
-      if (!body || !meta) return;
-      if (!data || !Array.isArray(data.cues) || !data.cues.length) {
-        meta.textContent = "";
-        body.innerHTML = '<p class="transcript-status">この音声のトランスクリプトはありません。</p>';
-        currentCues = [];
-        currentCueEls = [];
-        activeIndex = -1;
-        return;
-      }
-      meta.textContent = data.source || "";
-      currentCues = data.cues;
-      activeIndex = -1;
+    function syncHighlight(instantScroll) {
+      if (!audio) return;
+      const t = audio.currentTime;
+      activeIndex = updatePaneHighlight("transcript-body", currentCues, currentCueEls, activeIndex, t, instantScroll);
+      activeIndexJa = updatePaneHighlight("transcript-body-ja", currentCuesJa, currentCueElsJa, activeIndexJa, t, instantScroll);
+    }
+
+    function buildCueElements(cues) {
       const frag = document.createDocumentFragment();
-      const els = new Array(currentCues.length);
-      for (let i = 0; i < currentCues.length; i++) {
-        const cue = currentCues[i];
+      const els = new Array(cues.length);
+      for (let i = 0; i < cues.length; i++) {
+        const cue = cues[i];
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "cue";
@@ -528,7 +571,46 @@
         frag.appendChild(btn);
         els[i] = btn;
       }
+      return { frag, els };
+    }
+
+    function renderTranscript(data) {
+      const body = document.getElementById("transcript-body");
+      const meta = document.getElementById("transcript-meta");
+      if (!body || !meta) return;
+      if (!data || !Array.isArray(data.cues) || !data.cues.length) {
+        meta.textContent = "";
+        body.innerHTML = '<p class="transcript-status">この音声の英語トランスクリプトはありません。</p>';
+        currentCues = [];
+        currentCueEls = [];
+        activeIndex = -1;
+        return;
+      }
+      meta.textContent = data.source || "";
+      currentCues = data.cues;
+      activeIndex = -1;
+      const { frag, els } = buildCueElements(currentCues);
       currentCueEls = els;
+      body.innerHTML = "";
+      body.appendChild(frag);
+      body.scrollTop = 0;
+      syncHighlight(true);
+    }
+
+    function renderTranscriptJa(data) {
+      const body = document.getElementById("transcript-body-ja");
+      if (!body) return;
+      if (!data || !Array.isArray(data.cues) || !data.cues.length) {
+        body.innerHTML = '<p class="transcript-status">この音声の日本語訳トランスクリプトはありません。</p>';
+        currentCuesJa = [];
+        currentCueElsJa = [];
+        activeIndexJa = -1;
+        return;
+      }
+      currentCuesJa = data.cues;
+      activeIndexJa = -1;
+      const { frag, els } = buildCueElements(currentCuesJa);
+      currentCueElsJa = els;
       body.innerHTML = "";
       body.appendChild(frag);
       body.scrollTop = 0;
@@ -537,6 +619,7 @@
 
     function home() {
       stopAudio();
+      app.classList.remove("speaker-view");
       app.innerHTML = `
         <h1>リスニング訓練</h1>
         <p class="lead">聞きたい人を選んでください。</p>
@@ -558,6 +641,7 @@
 
     function openSpeaker(id) {
       stopAudio();
+      app.classList.add("speaker-view");
       const speaker = speakers.find(s => s.id === id);
       app.innerHTML = `
         <button class="back" type="button" id="back">戻る</button>
@@ -569,15 +653,26 @@
           <div class="transcript-card" id="transcript-card">
             <div class="transcript-head">
               <div>
-                <div class="transcript-title">トランスクリプト</div>
+                <div class="transcript-title">トランスクリプト（英語 / 日本語訳）</div>
                 <div class="transcript-meta" id="transcript-meta"></div>
               </div>
               <div class="transcript-controls">
                 <button class="follow-btn" type="button" id="follow-btn" aria-pressed="true">自動スクロール: ON</button>
               </div>
             </div>
-            <div class="transcript-body" id="transcript-body" role="region" aria-label="トランスクリプト">
-              <p class="transcript-status">読み込み中...</p>
+            <div class="transcript-panes">
+              <div class="transcript-pane transcript-pane-en">
+                <div class="pane-label">英語</div>
+                <div class="transcript-body" id="transcript-body" role="region" aria-label="英語トランスクリプト">
+                  <p class="transcript-status">読み込み中...</p>
+                </div>
+              </div>
+              <div class="transcript-pane transcript-pane-ja">
+                <div class="pane-label">日本語訳</div>
+                <div class="transcript-body" id="transcript-body-ja" role="region" aria-label="日本語訳トランスクリプト">
+                  <p class="transcript-status">読み込み中...</p>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -596,18 +691,35 @@
         autoFollow = !autoFollow;
         followBtn.setAttribute("aria-pressed", String(autoFollow));
         followBtn.textContent = autoFollow ? "自動スクロール: ON" : "自動スクロール: OFF";
-        if (autoFollow && activeIndex >= 0 && currentCueEls[activeIndex]) {
-          scrollCueIntoView(currentCueEls[activeIndex], false);
+        if (autoFollow) {
+          if (activeIndex >= 0 && currentCueEls[activeIndex]) {
+            scrollCueIntoView(document.getElementById("transcript-body"), currentCueEls[activeIndex], false);
+          }
+          if (activeIndexJa >= 0 && currentCueElsJa[activeIndexJa]) {
+            scrollCueIntoView(document.getElementById("transcript-body-ja"), currentCueElsJa[activeIndexJa], false);
+          }
         }
       });
 
-      const body = document.getElementById("transcript-body");
-      body.addEventListener("click", (e) => {
+      const bodyEn = document.getElementById("transcript-body");
+      bodyEn.addEventListener("click", (e) => {
         const cueBtn = e.target.closest(".cue");
         if (!cueBtn || !audio) return;
         const idx = Number(cueBtn.dataset.index);
         if (Number.isNaN(idx) || !currentCues[idx]) return;
         audio.currentTime = currentCues[idx][0];
+        syncHighlight(true);
+        const start = audio.play();
+        if (start && start.catch) start.catch(() => {});
+      });
+
+      const bodyJa = document.getElementById("transcript-body-ja");
+      bodyJa.addEventListener("click", (e) => {
+        const cueBtn = e.target.closest(".cue");
+        if (!cueBtn || !audio) return;
+        const idx = Number(cueBtn.dataset.index);
+        if (Number.isNaN(idx) || !currentCuesJa[idx]) return;
+        audio.currentTime = currentCuesJa[idx][0];
         syncHighlight(true);
         const start = audio.play();
         if (start && start.catch) start.catch(() => {});
@@ -635,17 +747,22 @@
       currentCues = [];
       currentCueEls = [];
       activeIndex = -1;
+      currentCuesJa = [];
+      currentCueElsJa = [];
+      activeIndexJa = -1;
 
       app.querySelectorAll(".track").forEach(el => el.removeAttribute("aria-current"));
       btn.setAttribute("aria-current", "true");
       const player = document.getElementById("player");
       const now = document.getElementById("now");
       const body = document.getElementById("transcript-body");
+      const bodyJa = document.getElementById("transcript-body-ja");
       const meta = document.getElementById("transcript-meta");
       player.hidden = false;
       now.textContent = track.title;
       meta.textContent = "";
-      body.innerHTML = '<p class="transcript-status">トランスクリプトを読み込み中...</p>';
+      body.innerHTML = '<p class="transcript-status">英語トランスクリプトを読み込み中...</p>';
+      bodyJa.innerHTML = '<p class="transcript-status">日本語訳トランスクリプトを読み込み中...</p>';
 
       audio.src = track.file;
       const start = audio.play();
@@ -656,7 +773,15 @@
         renderTranscript(data);
       }).catch(() => {
         if (token !== loadToken) return;
-        body.innerHTML = '<p class="transcript-status">トランスクリプトの読み込みに失敗しました。</p>';
+        body.innerHTML = '<p class="transcript-status">英語トランスクリプトの読み込みに失敗しました。</p>';
+      });
+
+      loadTranscriptJaScript(track).then(data => {
+        if (token !== loadToken) return;
+        renderTranscriptJa(data);
+      }).catch(() => {
+        if (token !== loadToken) return;
+        bodyJa.innerHTML = '<p class="transcript-status">日本語訳トランスクリプトの読み込みに失敗しました。</p>';
       });
     }
 
