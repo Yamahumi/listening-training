@@ -104,6 +104,44 @@
     .player .now { margin: 0 0 10px; font-weight: 700; }
     audio { width: 100%; display: block; }
     .track[aria-current="true"] { border-color: var(--accent); background: #f8fbf9; }
+    .track .cumul { margin: 0 0 8px; }
+    .track .cumul .cumul-value { font-size: 0.98rem; }
+    .track-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .resume-badge {
+      flex: 0 0 auto;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--accent-ink);
+      background: var(--accent-soft);
+      border: 1px solid #cfe3da;
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .resume-badge[hidden] { display: none; }
+    .player-cumul {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 0 0 10px;
+    }
+    .player-cumul .cumul-label { display: inline; font-size: 0.8rem; }
+    .player-cumul .cumul-value { display: inline; margin-top: 0; font-size: 1rem; }
+    .player-resume {
+      margin: -4px 0 10px;
+      font-size: 0.8rem;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .player-resume[hidden] { display: none; }
 
     .transcript-card {
       margin: 14px 0 0;
@@ -411,6 +449,8 @@
       const maxStep = Math.max(1.0, wallDelta * rate * 1.5 + 0.5);
       if (delta > maxStep) return;
       addListenTime(listenSpeakerId, delta);
+      if (listenTrackFile) addTrackListenTime(listenTrackFile, delta);
+      refreshTrackCumulDisplays();
     }
     function attachListenTracking(speakerId) {
       listenSpeakerId = speakerId;
@@ -425,6 +465,127 @@
       a.addEventListener("timeupdate", sampleListenTime);
       a.addEventListener("pause", () => { sampleListenTime(true); listenLastTime = null; });
       a.addEventListener("ended", () => { sampleListenTime(true); listenLastTime = null; });
+    }
+
+    // Cumulative listening time per individual track (keyed by track file path).
+    const TRACK_LISTEN_KEY = "listening-training-track-cumulative-seconds-v1";
+    const memoryTrackTotals = {};
+    // Resume position per individual track (seconds; 0 / missing = start from beginning).
+    const RESUME_KEY = "listening-training-resume-positions-v1";
+    const memoryResume = {};
+    const RESUME_END_MARGIN = 2.0;
+
+    function loadMap(key, target) {
+      try {
+        const raw = window.localStorage.getItem(key);
+        const obj = raw ? JSON.parse(raw) : null;
+        if (obj && typeof obj === "object") {
+          Object.keys(obj).forEach(k => {
+            const v = Number(obj[k]);
+            if (Number.isFinite(v) && v >= 0) target[k] = v;
+          });
+        }
+      } catch (e) { /* storage unavailable: keep in memory */ }
+    }
+    function saveMap(key, obj) {
+      try {
+        window.localStorage.setItem(key, JSON.stringify(obj));
+      } catch (e) { /* storage unavailable */ }
+    }
+    function getTrackListenTotal(file) {
+      loadMap(TRACK_LISTEN_KEY, memoryTrackTotals);
+      const v = Number(memoryTrackTotals[file]);
+      return Number.isFinite(v) && v > 0 ? v : 0;
+    }
+    function addTrackListenTime(file, sec) {
+      if (!file || !(sec > 0)) return;
+      memoryTrackTotals[file] = getTrackListenTotal(file) + sec;
+      saveMap(TRACK_LISTEN_KEY, memoryTrackTotals);
+    }
+    function getResumePosition(file) {
+      loadMap(RESUME_KEY, memoryResume);
+      const v = Number(memoryResume[file]);
+      return Number.isFinite(v) && v > 0 ? v : 0;
+    }
+    function setResumePosition(file, sec) {
+      if (!file) return;
+      loadMap(RESUME_KEY, memoryResume);
+      const v = Number(sec);
+      memoryResume[file] = Number.isFinite(v) && v > 0 ? v : 0;
+      saveMap(RESUME_KEY, memoryResume);
+    }
+
+    let listenTrackFile = null;
+    let currentTrack = null;      // track object currently loaded in the player
+    let resumePending = null;     // { file, time } waiting to be applied after metadata loads
+    let lastResumeSave = 0;
+
+    // Save the current playback position of the loaded track (call BEFORE the src is changed/cleared).
+    function saveResumePosition(force) {
+      if (!audio || !currentTrack || !audio.getAttribute("src")) return;
+      const srcAttr = audio.getAttribute("src");
+      if (srcAttr !== currentTrack.file) return; // element already switched to another track
+      if (resumePending && resumePending.file === currentTrack.file) return; // not restored yet: keep saved value
+      const t = audio.currentTime;
+      if (!Number.isFinite(t)) return;
+      const d = audio.duration;
+      if (audio.ended || (Number.isFinite(d) && d > 0 && d - t <= RESUME_END_MARGIN)) {
+        setResumePosition(currentTrack.file, 0);
+      } else {
+        setResumePosition(currentTrack.file, t > 1 ? t : 0);
+      }
+      lastResumeSave = performance.now();
+      refreshResumeBadges();
+    }
+    function periodicResumeSave() {
+      if (performance.now() - lastResumeSave < 2000) return;
+      saveResumePosition();
+    }
+    function applyPendingResume() {
+      if (!audio || !resumePending || !currentTrack) return;
+      if (resumePending.file !== currentTrack.file) { resumePending = null; return; }
+      if (audio.readyState < 1) return; // HAVE_METADATA not reached yet
+      const target = resumePending.time;
+      const d = audio.duration;
+      if (Number.isFinite(d) && d > 0 && (target >= d || d - target <= RESUME_END_MARGIN)) {
+        resumePending = null;
+        setResumePosition(currentTrack.file, 0);
+        return;
+      }
+      if (Math.abs(audio.currentTime - target) > 0.5) {
+        try { audio.currentTime = target; } catch (e) { return; }
+      }
+      // Some browsers ignore a seek issued before enough data is buffered; re-check later.
+      if (audio.readyState >= 2 || Math.abs(audio.currentTime - target) <= 1.0) {
+        resumePending = null;
+        showPlayerResume(target);
+      }
+      syncHighlight(true);
+    }
+    function showPlayerResume(t) {
+      const el = document.getElementById("player-resume");
+      if (!el) return;
+      el.textContent = "前回の続き（" + formatTime(t) + "）から再生しています";
+      el.hidden = false;
+    }
+    function refreshResumeBadges() {
+      document.querySelectorAll("[data-resume-for]").forEach(el => {
+        const pos = getResumePosition(el.getAttribute("data-resume-for"));
+        if (pos > 0) {
+          el.textContent = "続き " + formatTime(pos);
+          el.hidden = false;
+        } else {
+          el.textContent = "";
+          el.hidden = true;
+        }
+      });
+    }
+    function refreshTrackCumulDisplays() {
+      document.querySelectorAll("[data-track-cumul]").forEach(el => {
+        el.textContent = formatListenTotal(getTrackListenTotal(el.getAttribute("data-track-cumul")));
+      });
+      const pv = document.getElementById("player-cumul-value");
+      if (pv && currentTrack) pv.textContent = formatListenTotal(getTrackListenTotal(currentTrack.file));
     }
 
     function formatTime(sec) {
@@ -446,11 +607,15 @@
 
     function startSyncTimer() {
       stopSyncTimer();
-      syncTimer = setInterval(() => { syncHighlight(false); sampleListenTime(); }, 150);
+      syncTimer = setInterval(() => { syncHighlight(false); sampleListenTime(); periodicResumeSave(); }, 150);
     }
 
     function stopAudio() {
       sampleListenTime();
+      saveResumePosition();
+      resumePending = null;
+      currentTrack = null;
+      listenTrackFile = null;
       listenSpeakerId = null;
       listenLastTime = null;
       loadToken++;
@@ -649,6 +814,11 @@
         <p class="lead">再生する音声を選んでください。</p>
         <div class="player" id="player" hidden>
           <p class="now" id="now"></p>
+          <div class="cumul player-cumul" id="player-cumul">
+            <span class="cumul-label">この音声の累積再生時間</span>
+            <span class="cumul-value" id="player-cumul-value">0:00:00</span>
+          </div>
+          <p class="player-resume" id="player-resume" hidden></p>
           <audio id="audio" controls preload="metadata"></audio>
           <div class="transcript-card" id="transcript-card">
             <div class="transcript-head">
@@ -679,7 +849,14 @@
         <div class="tracks">
           ${speaker.tracks.map((t, i) => `
             <button class="track" type="button" data-track="${i}">
-              <span class="name">${t.title}</span>
+              <span class="cumul" aria-label="${t.title} 累積再生時間 ${formatListenTotal(getTrackListenTotal(t.file))}">
+                <span class="cumul-label">累積再生時間</span>
+                <span class="cumul-value" data-track-cumul="${t.file}">${formatListenTotal(getTrackListenTotal(t.file))}</span>
+              </span>
+              <span class="track-foot">
+                <span class="name">${t.title}</span>
+                <span class="resume-badge" data-resume-for="${t.file}" hidden></span>
+              </span>
             </button>`).join("")}
         </div>`;
 
@@ -727,6 +904,17 @@
 
       audio = document.getElementById("audio");
       attachListenTracking(speaker.id);
+      refreshResumeBadges();
+      const resumeEvents = ["loadedmetadata", "loadeddata", "canplay", "durationchange"];
+      resumeEvents.forEach(ev => audio.addEventListener(ev, applyPendingResume));
+      audio.addEventListener("seeked", () => { if (!resumePending) saveResumePosition(); });
+      audio.addEventListener("pause", () => saveResumePosition());
+      audio.addEventListener("timeupdate", periodicResumeSave);
+      audio.addEventListener("ended", () => {
+        resumePending = null;
+        if (currentTrack) setResumePosition(currentTrack.file, 0);
+        refreshResumeBadges();
+      });
       audio.addEventListener("timeupdate", () => syncHighlight(false));
       audio.addEventListener("seeked", () => syncHighlight(true));
       audio.addEventListener("seeking", () => syncHighlight(true));
@@ -742,6 +930,7 @@
     function playTrack(speaker, index, btn) {
       const track = speaker.tracks[index];
       sampleListenTime();
+      saveResumePosition();
       const token = ++loadToken;
       stopSyncTimer();
       currentCues = [];
@@ -760,11 +949,19 @@
       const meta = document.getElementById("transcript-meta");
       player.hidden = false;
       now.textContent = track.title;
+      currentTrack = track;
+      listenTrackFile = track.file;
+      const resumeAt = getResumePosition(track.file);
+      resumePending = resumeAt > 0 ? { file: track.file, time: resumeAt } : null;
+      const pr = document.getElementById("player-resume");
+      if (pr) { pr.hidden = true; pr.textContent = ""; }
+      refreshTrackCumulDisplays();
       meta.textContent = "";
       body.innerHTML = '<p class="transcript-status">英語トランスクリプトを読み込み中...</p>';
       bodyJa.innerHTML = '<p class="transcript-status">日本語訳トランスクリプトを読み込み中...</p>';
 
       audio.src = track.file;
+      if (audio.readyState >= 1) applyPendingResume();
       const start = audio.play();
       if (start && start.catch) start.catch(() => {});
 
@@ -785,8 +982,10 @@
       });
     }
 
-    window.addEventListener("pagehide", sampleListenTime);
-    document.addEventListener("visibilitychange", () => { if (document.hidden) sampleListenTime(); });
+    function saveOnLeave() { sampleListenTime(); saveResumePosition(); }
+    window.addEventListener("pagehide", saveOnLeave);
+    window.addEventListener("beforeunload", saveOnLeave);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) saveOnLeave(); });
 
     home();
   </script>
