@@ -55,6 +55,31 @@
     }
     .box .name, .track .name { font-size: 1.25rem; font-weight: 700; line-height: 1.3; }
     .track .name { font-size: 1.02rem; }
+    .cumul {
+      display: block;
+      margin: 0 0 12px;
+      padding: 6px 9px 7px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #f3efe6;
+      box-shadow: inset 0 2px 4px rgba(40, 32, 18, 0.10);
+    }
+    .cumul .cumul-label {
+      display: block;
+      font-size: 0.7rem;
+      color: var(--muted);
+      line-height: 1.3;
+    }
+    .cumul .cumul-value {
+      display: block;
+      margin-top: 2px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--accent-ink);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
+    }
     .hint { margin-top: 6px; color: var(--muted); font-size: 0.82rem; display: block; }
     .tracks { display: flex; flex-direction: column; gap: 10px; }
     .back {
@@ -190,6 +215,7 @@
       body { padding: calc(20px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom)); }
       .grid { grid-template-columns: 1fr; }
       .box { min-height: 108px; }
+      .cumul .cumul-value { font-size: 1rem; }
       .cue { padding: 8px; font-size: 0.95rem; gap: 8px; }
       .transcript-body { max-height: 44vh; }
     }
@@ -274,6 +300,92 @@
     let syncTimer = null;
     const loadedScripts = new Map();
 
+    // Cumulative listening time per speaker (seconds), persisted in localStorage when available.
+    const LISTEN_KEY = "listening-training-cumulative-seconds-v1";
+    const memoryTotals = {};
+    function loadListenTotals() {
+      try {
+        const raw = window.localStorage.getItem(LISTEN_KEY);
+        const obj = raw ? JSON.parse(raw) : null;
+        if (obj && typeof obj === "object") {
+          Object.keys(obj).forEach(k => {
+            const v = Number(obj[k]);
+            if (Number.isFinite(v) && v >= 0) memoryTotals[k] = Math.max(memoryTotals[k] || 0, v);
+          });
+        }
+      } catch (e) { /* storage unavailable: keep in memory */ }
+    }
+    function saveListenTotals() {
+      try {
+        window.localStorage.setItem(LISTEN_KEY, JSON.stringify(memoryTotals));
+      } catch (e) { /* storage unavailable */ }
+    }
+    function getListenTotal(id) {
+      loadListenTotals();
+      const v = Number(memoryTotals[id]);
+      return Number.isFinite(v) && v > 0 ? v : 0;
+    }
+    function addListenTime(id, sec) {
+      if (!id || !(sec > 0)) return;
+      loadListenTotals();
+      memoryTotals[id] = getListenTotalNoReload(id) + sec;
+      saveListenTotals();
+    }
+    function getListenTotalNoReload(id) {
+      const v = Number(memoryTotals[id]);
+      return Number.isFinite(v) && v > 0 ? v : 0;
+    }
+    function formatListenTotal(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      return h + ":" + String(m).padStart(2, "0") + ":" + String(r).padStart(2, "0");
+    }
+
+    // Track how far the media actually advanced while playing; seeks are not counted.
+    let listenSpeakerId = null;
+    let listenLastTime = null;
+    let listenLastWall = 0;
+    let listenSeekFlag = false;
+    function resetListenAnchor() {
+      listenLastTime = audio ? audio.currentTime : null;
+      listenLastWall = performance.now();
+      listenSeekFlag = false;
+    }
+    function sampleListenTime(allowStopped) {
+      if (!audio || !listenSpeakerId || listenLastTime === null) return;
+      const now = audio.currentTime;
+      const wall = performance.now();
+      const delta = now - listenLastTime;
+      const wallDelta = (wall - listenLastWall) / 1000;
+      const seeked = listenSeekFlag || audio.seeking;
+      listenLastTime = now;
+      listenLastWall = wall;
+      if (seeked) return;
+      if ((audio.paused || audio.ended) && !allowStopped) return;
+      if (!(delta > 0)) return;
+      const rate = audio.playbackRate || 1;
+      // Normal playback advances by about wall time x playbackRate; a larger jump is a seek.
+      const maxStep = Math.max(1.0, wallDelta * rate * 1.5 + 0.5);
+      if (delta > maxStep) return;
+      addListenTime(listenSpeakerId, delta);
+    }
+    function attachListenTracking(speakerId) {
+      listenSpeakerId = speakerId;
+      listenLastTime = null;
+      const a = audio;
+      a.addEventListener("play", resetListenAnchor);
+      a.addEventListener("playing", resetListenAnchor);
+      a.addEventListener("seeking", () => { sampleListenTime(); listenSeekFlag = true; listenLastTime = null; });
+      a.addEventListener("seeked", resetListenAnchor);
+      a.addEventListener("ratechange", () => { sampleListenTime(); resetListenAnchor(); });
+      a.addEventListener("loadedmetadata", resetListenAnchor);
+      a.addEventListener("timeupdate", sampleListenTime);
+      a.addEventListener("pause", () => { sampleListenTime(true); listenLastTime = null; });
+      a.addEventListener("ended", () => { sampleListenTime(true); listenLastTime = null; });
+    }
+
     function formatTime(sec) {
       const s = Math.max(0, Math.floor(sec));
       const h = Math.floor(s / 3600);
@@ -293,10 +405,13 @@
 
     function startSyncTimer() {
       stopSyncTimer();
-      syncTimer = setInterval(() => syncHighlight(false), 150);
+      syncTimer = setInterval(() => { syncHighlight(false); sampleListenTime(); }, 150);
     }
 
     function stopAudio() {
+      sampleListenTime();
+      listenSpeakerId = null;
+      listenLastTime = null;
       loadToken++;
       stopSyncTimer();
       currentCues = [];
@@ -428,6 +543,10 @@
         <div class="grid">
           ${speakers.map(s => `
             <button class="box" type="button" data-speaker="${s.id}">
+              <span class="cumul" aria-label="${s.name} 累積再生時間 ${formatListenTotal(getListenTotal(s.id))}">
+                <span class="cumul-label">累積再生時間</span>
+                <span class="cumul-value">${formatListenTotal(getListenTotal(s.id))}</span>
+              </span>
               <span class="name">${s.name}</span>
               <span class="hint">${s.tracks.length}本の音声</span>
             </button>`).join("")}
@@ -495,6 +614,7 @@
       });
 
       audio = document.getElementById("audio");
+      attachListenTracking(speaker.id);
       audio.addEventListener("timeupdate", () => syncHighlight(false));
       audio.addEventListener("seeked", () => syncHighlight(true));
       audio.addEventListener("seeking", () => syncHighlight(true));
@@ -509,6 +629,7 @@
 
     function playTrack(speaker, index, btn) {
       const track = speaker.tracks[index];
+      sampleListenTime();
       const token = ++loadToken;
       stopSyncTimer();
       currentCues = [];
@@ -538,6 +659,9 @@
         body.innerHTML = '<p class="transcript-status">トランスクリプトの読み込みに失敗しました。</p>';
       });
     }
+
+    window.addEventListener("pagehide", sampleListenTime);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) sampleListenTime(); });
 
     home();
   </script>
