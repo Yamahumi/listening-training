@@ -30,6 +30,17 @@
     main.speaker-view { max-width: 1120px; }
     h1 { margin: 0 0 8px; font-size: 1.7rem; letter-spacing: 0.02em; }
     p.lead { margin: 0 0 24px; color: var(--muted); font-size: 0.95rem; }
+    .cumul.total-cumul {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin: 0 0 18px;
+      padding: 12px 16px 13px;
+    }
+    .total-cumul .cumul-label { display: inline; font-size: 0.9rem; font-weight: 700; }
+    .total-cumul .cumul-value { display: inline; margin-top: 0; font-size: 1.5rem; }
     .grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -411,6 +422,13 @@
       memoryTotals[id] = getListenTotalNoReload(id) + sec;
       saveListenTotals();
     }
+    // Overall total = sum of every speaker's cumulative seconds (existing per-speaker storage).
+    function getOverallListenTotal() {
+      loadListenTotals();
+      let sum = 0;
+      speakers.forEach(sp => { sum += getListenTotalNoReload(sp.id); });
+      return sum;
+    }
     function getListenTotalNoReload(id) {
       const v = Number(memoryTotals[id]);
       return Number.isFinite(v) && v > 0 ? v : 0;
@@ -788,6 +806,10 @@
       app.innerHTML = `
         <h1>リスニング訓練</h1>
         <p class="lead">聞きたい人を選んでください。</p>
+        <div class="cumul total-cumul" id="total-cumul" aria-label="全体の累計再生時間 ${formatListenTotal(getOverallListenTotal())}">
+          <span class="cumul-label">全体の累計再生時間</span>
+          <span class="cumul-value" id="total-cumul-value">${formatListenTotal(getOverallListenTotal())}</span>
+        </div>
         <div class="grid">
           ${speakers.map(s => `
             <button class="box" type="button" data-speaker="${s.id}">
