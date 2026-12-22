@@ -153,6 +153,80 @@
       font-weight: 600;
     }
     .player-resume[hidden] { display: none; }
+    .speed-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0 0;
+    }
+    .speed-label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-right: 2px;
+    }
+    .speed-stepper {
+      display: inline-flex;
+      align-items: stretch;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--bg);
+      overflow: hidden;
+    }
+    .speed-btn, .speed-reset {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--accent-ink);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .speed-btn {
+      border: 0;
+      min-width: 40px;
+      height: 36px;
+      font-size: 1.2rem;
+      line-height: 1;
+      padding: 0 10px;
+    }
+    .speed-btn:disabled { color: #b5b0a6; cursor: default; }
+    .speed-select {
+      appearance: none;
+      -webkit-appearance: none;
+      border: 0;
+      border-left: 1px solid var(--line);
+      border-right: 1px solid var(--line);
+      background: var(--card);
+      color: var(--accent-ink);
+      font: inherit;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-weight: 700;
+      font-size: 0.95rem;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+      min-width: 72px;
+      height: 36px;
+      padding: 0 8px;
+      cursor: pointer;
+    }
+    .speed-reset {
+      border-radius: 999px;
+      height: 36px;
+      padding: 0 12px;
+      font-size: 0.8rem;
+    }
+    .speed-reset[aria-pressed="true"] {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    @media (max-width: 640px) {
+      .speed-controls { gap: 6px; }
+      .speed-btn { min-width: 38px; }
+      .speed-select { min-width: 66px; }
+    }
 
     .transcript-card {
       margin: 14px 0 0;
@@ -606,6 +680,70 @@
       if (pv && currentTrack) pv.textContent = formatListenTotal(getTrackListenTotal(currentTrack.file));
     }
 
+    // Playback speed (0.5x - 2.0x, 0.1 steps), persisted in localStorage when available.
+    const RATE_KEY = "listening-training-playback-rate-v1";
+    const RATE_MIN = 0.5;
+    const RATE_MAX = 2.0;
+    let memoryRate = null;
+    let playbackRateSetting = 1.0;
+    function normalizeRate(v) {
+      let n = Math.round(Number(v) * 10) / 10;
+      if (!Number.isFinite(n)) return 1.0;
+      if (n < RATE_MIN) n = RATE_MIN;
+      if (n > RATE_MAX) n = RATE_MAX;
+      return n;
+    }
+    function loadPlaybackRate() {
+      if (memoryRate === null) {
+        try {
+          const raw = window.localStorage.getItem(RATE_KEY);
+          if (raw !== null) memoryRate = normalizeRate(parseFloat(raw));
+        } catch (e) { /* storage unavailable: keep in memory */ }
+      }
+      playbackRateSetting = memoryRate === null ? 1.0 : memoryRate;
+      return playbackRateSetting;
+    }
+    function savePlaybackRate(v) {
+      memoryRate = v;
+      try { window.localStorage.setItem(RATE_KEY, v.toFixed(1)); } catch (e) { /* storage unavailable */ }
+    }
+    function enablePitchPreservation(a) {
+      if (!a) return;
+      try { a.preservesPitch = true; } catch (e) {}
+      try { a.webkitPreservesPitch = true; } catch (e) {}
+      try { a.mozPreservesPitch = true; } catch (e) {}
+    }
+    // Some browsers reset playbackRate when src changes; re-apply the chosen speed.
+    function applyPlaybackRate() {
+      if (!audio) return;
+      enablePitchPreservation(audio);
+      const r = playbackRateSetting;
+      try { if (Math.abs(audio.defaultPlaybackRate - r) > 0.001) audio.defaultPlaybackRate = r; } catch (e) {}
+      try { if (Math.abs(audio.playbackRate - r) > 0.001) audio.playbackRate = r; } catch (e) {}
+    }
+    function updateSpeedControls() {
+      const sel = document.getElementById("speed-select");
+      if (!sel) return;
+      sel.value = playbackRateSetting.toFixed(1);
+      document.getElementById("speed-down").disabled = playbackRateSetting <= RATE_MIN + 0.001;
+      document.getElementById("speed-up").disabled = playbackRateSetting >= RATE_MAX - 0.001;
+      document.getElementById("speed-reset").setAttribute("aria-pressed", String(Math.abs(playbackRateSetting - 1.0) < 0.001));
+    }
+    function setPlaybackRate(v) {
+      playbackRateSetting = normalizeRate(v);
+      savePlaybackRate(playbackRateSetting);
+      applyPlaybackRate();
+      updateSpeedControls();
+    }
+    function setupSpeedControls() {
+      loadPlaybackRate();
+      document.getElementById("speed-down").addEventListener("click", () => setPlaybackRate(playbackRateSetting - 0.1));
+      document.getElementById("speed-up").addEventListener("click", () => setPlaybackRate(playbackRateSetting + 0.1));
+      document.getElementById("speed-reset").addEventListener("click", () => setPlaybackRate(1.0));
+      document.getElementById("speed-select").addEventListener("change", (e) => setPlaybackRate(parseFloat(e.target.value)));
+      updateSpeedControls();
+    }
+
     function formatTime(sec) {
       const s = Math.max(0, Math.floor(sec));
       const h = Math.floor(s / 3600);
@@ -842,6 +980,17 @@
           </div>
           <p class="player-resume" id="player-resume" hidden></p>
           <audio id="audio" controls preload="metadata"></audio>
+          <div class="speed-controls" id="speed-controls" role="group" aria-label="再生速度">
+            <span class="speed-label">再生速度</span>
+            <span class="speed-stepper">
+              <button class="speed-btn" type="button" id="speed-down" aria-label="再生速度を0.1遅くする">−</button>
+              <select class="speed-select" id="speed-select" aria-label="再生速度を選ぶ">
+                <option value="0.5">0.5x</option><option value="0.6">0.6x</option><option value="0.7">0.7x</option><option value="0.8">0.8x</option><option value="0.9">0.9x</option><option value="1.0">1.0x</option><option value="1.1">1.1x</option><option value="1.2">1.2x</option><option value="1.3">1.3x</option><option value="1.4">1.4x</option><option value="1.5">1.5x</option><option value="1.6">1.6x</option><option value="1.7">1.7x</option><option value="1.8">1.8x</option><option value="1.9">1.9x</option><option value="2.0">2.0x</option>
+              </select>
+              <button class="speed-btn" type="button" id="speed-up" aria-label="再生速度を0.1速くする">＋</button>
+            </span>
+            <button class="speed-reset" type="button" id="speed-reset" aria-label="再生速度を1.0倍（標準）に戻す">標準 1.0x</button>
+          </div>
           <div class="transcript-card" id="transcript-card">
             <div class="transcript-head">
               <div>
@@ -926,6 +1075,12 @@
 
       audio = document.getElementById("audio");
       attachListenTracking(speaker.id);
+      setupSpeedControls();
+      ["loadedmetadata", "loadeddata", "canplay", "play", "playing", "durationchange"].forEach(ev => audio.addEventListener(ev, applyPlaybackRate));
+      audio.addEventListener("ratechange", () => {
+        // Re-apply if the browser reset the rate (e.g. after a src change).
+        if (Math.abs(audio.playbackRate - playbackRateSetting) > 0.001) applyPlaybackRate();
+      });
       refreshResumeBadges();
       const resumeEvents = ["loadedmetadata", "loadeddata", "canplay", "durationchange"];
       resumeEvents.forEach(ev => audio.addEventListener(ev, applyPendingResume));
@@ -983,6 +1138,8 @@
       bodyJa.innerHTML = '<p class="transcript-status">日本語訳トランスクリプトを読み込み中...</p>';
 
       audio.src = track.file;
+      applyPlaybackRate();
+      updateSpeedControls();
       if (audio.readyState >= 1) applyPendingResume();
       const start = audio.play();
       if (start && start.catch) start.catch(() => {});
